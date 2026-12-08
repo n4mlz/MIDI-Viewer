@@ -8,6 +8,28 @@ const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
 const WHITE_STEP = new Map([[0, 0], [2, 1], [4, 2], [5, 3], [7, 4], [9, 5], [11, 6]])
 const BLACK_BOUNDARY = new Map([[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]])
 
+function lowerBound(notes: { start: number }[], time: number) {
+  let low = 0
+  let high = notes.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (notes[middle].start < time) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+function upperBound(notes: { start: number }[], time: number) {
+  let low = 0
+  let high = notes.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (notes[middle].start <= time) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
 function pitchIsBlack(pitch: number) {
   return BLACK_KEYS.has((pitch % 12 + 12) % 12)
 }
@@ -29,9 +51,21 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
   onSeek: (seconds: number) => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const canvasSizeRef = useRef({ width: 0, height: 0 })
+  const redrawRef = useRef<() => void>(() => {})
   const notes = useMemo(() => song.tracks.flatMap((track) => track.notes.map((note) => ({ ...note, color: track.color }))).sort((a, b) => a.start - b.start || a.end - b.end), [song])
-  let minPitch = Math.max(0, Math.min(...notes.map((note) => note.midi)) - 12)
-  let maxPitch = Math.min(127, Math.max(...notes.map((note) => note.midi)) + 12)
+  const { minNote, maxNote, maxDuration } = useMemo(() => notes.reduce((range, note) => ({
+    minNote: Math.min(range.minNote, note.midi),
+    maxNote: Math.max(range.maxNote, note.midi),
+    maxDuration: Math.max(range.maxDuration, note.end - note.start),
+  }), { minNote: 127, maxNote: 0, maxDuration: 0 }), [notes])
+  const visibleNotes = useMemo(() => {
+    const first = lowerBound(notes, time - maxDuration)
+    const last = upperBound(notes, time + WINDOW_SECONDS)
+    return notes.slice(first, last).filter((note) => note.end >= time)
+  }, [notes, time, maxDuration])
+  let minPitch = Math.max(0, minNote - 12)
+  let maxPitch = Math.min(127, maxNote + 12)
   while (pitchIsBlack(minPitch)) minPitch++
   while (pitchIsBlack(maxPitch)) maxPitch--
   const firstWhiteIndex = whiteIndex(minPitch)
@@ -45,12 +79,29 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
       const ratio = window.devicePixelRatio || 1
-      canvas.width = rect.width * ratio
-      canvas.height = rect.height * ratio
+      const width = Math.round(rect.width * ratio)
+      const height = Math.round(rect.height * ratio)
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width
+        canvas.height = height
+      }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      draw(rect.width, rect.height)
+      canvasSizeRef.current = { width: rect.width, height: rect.height }
+      redrawRef.current()
     }
-    const draw = (width: number, height: number) => {
+    const observer = new ResizeObserver(resize)
+    observer.observe(canvas)
+    resize()
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const draw = () => {
+      const { width, height } = canvasSizeRef.current
+      if (!width || !height) return
       const rollHeight = height - KEYBOARD_HEIGHT
       const keyboardY = rollHeight
       const whiteWidth = width / whiteKeyCount
@@ -90,7 +141,7 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
         ctx.stroke()
       }
 
-      for (const note of notes) {
+      for (const note of visibleNotes) {
         const y = ((time + WINDOW_SECONDS * HIT_LINE - note.end) / WINDOW_SECONDS) * rollHeight
         const noteHeight = Math.max(3, ((note.end - note.start) / WINDOW_SECONDS) * rollHeight)
         if (y + noteHeight < 0 || y > rollHeight) continue
@@ -108,7 +159,7 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       }
 
       const activePitches = new Map<number, string>()
-      for (const note of notes) {
+      for (const note of visibleNotes) {
         if (note.start <= time && note.end > time) activePitches.set(note.midi + transpose, note.color)
       }
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
@@ -135,11 +186,9 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
         ctx.shadowBlur = 0
       }
     }
-    const observer = new ResizeObserver(resize)
-    observer.observe(canvas)
-    resize()
-    return () => observer.disconnect()
-  }, [song, time, transpose, minPitch, maxPitch, firstWhiteIndex, whiteKeyCount, notes])
+    redrawRef.current = draw
+    draw()
+  }, [time, transpose, minPitch, maxPitch, firstWhiteIndex, whiteKeyCount, visibleNotes])
 
   return <canvas ref={canvasRef} className="piano-roll" aria-label="鍵盤に向かって落下するMIDIピアノロール"
     onClick={(event) => {
