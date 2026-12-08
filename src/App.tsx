@@ -21,6 +21,7 @@ export default function App() {
   const loadAudioRef = useRef<Promise<Tone.Sampler> | null>(null)
   const playingRef = useRef(false)
   const togglePlaybackRef = useRef<() => void>(() => {})
+  const moveMeasureRef = useRef<(direction: -1 | 1) => void>(() => {})
   const baseTimeRef = useRef(0)
   const timerRef = useRef<number | undefined>(undefined)
   const displayShift = transpose + (autoToC ? signedSemitones(-((song?.detectedKey.tonic ?? 0))) : 0)
@@ -96,14 +97,28 @@ export default function App() {
   }
 
   togglePlaybackRef.current = () => { void togglePlayback() }
+  moveMeasureRef.current = (direction) => {
+    if (!song) return
+    const secondsPerMeasure = (60 / song.bpm) * song.numerator * (4 / song.denominator)
+    const measure = time / secondsPerMeasure
+    const nearestStart = Math.round(measure)
+    const sinceMeasureStart = time - nearestStart * secondsPerMeasure
+    const atMeasureStart = sinceMeasureStart >= 0 && sinceMeasureStart < 0.08
+    const targetMeasure = direction < 0
+      ? (atMeasureStart ? nearestStart - 1 : Math.floor(measure))
+      : Math.floor(measure) + 1
+    seek(Math.min(song.duration, Math.max(0, targetMeasure * secondsPerMeasure)))
+  }
 
   useEffect(() => {
     const handleSpace = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || event.repeat) return
+      if (event.code !== 'Space' && event.code !== 'ArrowLeft' && event.code !== 'ArrowRight') return
+      if (event.code === 'Space' && event.repeat) return
       const target = event.target as HTMLElement
       if (target.isContentEditable || target.closest('input, textarea, select, button, [role="button"]')) return
       event.preventDefault()
-      togglePlaybackRef.current()
+      if (event.code === 'Space') togglePlaybackRef.current()
+      else moveMeasureRef.current(event.code === 'ArrowLeft' ? -1 : 1)
     }
     window.addEventListener('keydown', handleSpace)
     return () => window.removeEventListener('keydown', handleSpace)
@@ -180,7 +195,7 @@ export default function App() {
         <input type="range" min="0" max={song.duration} step="0.01" value={time} onChange={(event) => seek(Number(event.target.value))} aria-label="再生位置" />
         <span className="time-readout duration">{formatTime(song.duration)}</span>
         <span className="seek-hint">ホイール上下でシーク</span>
-        <span className="shortcut-hint">SPACE <span>再生 / 一時停止</span></span>
+        <span className="shortcut-hint">SPACE 再生 <span>·</span> ← / → 小節移動</span>
       </footer>
       {audioStatus && <div className="audio-status">{audioStatus}</div>}
     </>}
