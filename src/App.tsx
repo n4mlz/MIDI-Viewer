@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import * as Tone from 'tone'
 import PianoRoll from './PianoRoll'
 import { parseMidi, signedSemitones, type MidiSong } from './midi'
 
@@ -14,16 +15,107 @@ export default function App() {
   const [transpose, setTranspose] = useState(0)
   const [autoToC, setAutoToC] = useState(true)
   const [error, setError] = useState('')
+  const [playing, setPlaying] = useState(false)
+  const [audioStatus, setAudioStatus] = useState('')
+  const samplerRef = useRef<Tone.Sampler | null>(null)
+  const loadAudioRef = useRef<Promise<Tone.Sampler> | null>(null)
+  const playingRef = useRef(false)
+  const baseTimeRef = useRef(0)
+  const timerRef = useRef<number | undefined>(undefined)
   const displayShift = transpose + (autoToC ? signedSemitones(-((song?.detectedKey.tonic ?? 0))) : 0)
+
+  function stopTransport() {
+    window.clearInterval(timerRef.current)
+    Tone.Transport.stop()
+    Tone.Transport.cancel(0)
+    samplerRef.current?.releaseAll()
+  }
+
+  function playFrom(from: number, sampler: Tone.Sampler) {
+    stopTransport()
+    baseTimeRef.current = from
+    Tone.Transport.seconds = 0
+    const notes = song?.tracks.flatMap((track) => track.notes) ?? []
+    for (const note of notes) {
+      if (note.end <= from) continue
+      const start = Math.max(note.start, from)
+      Tone.Transport.scheduleOnce((audioTime) => {
+        sampler.triggerAttackRelease(Tone.Frequency(note.midi, 'midi'), Math.max(0.04, note.end - start), audioTime, note.velocity)
+      }, start - from)
+    }
+    Tone.Transport.scheduleOnce(() => {
+      playingRef.current = false
+      setPlaying(false)
+      setTime(song?.duration ?? from)
+      stopTransport()
+    }, Math.max(0, (song?.duration ?? from) - from))
+    playingRef.current = true
+    setPlaying(true)
+    Tone.Transport.start()
+    window.clearInterval(timerRef.current)
+    timerRef.current = window.setInterval(() => setTime(Math.min(song?.duration ?? from, baseTimeRef.current + Tone.Transport.seconds)), 40)
+  }
+
+  async function togglePlayback() {
+    if (!song) return
+    if (playingRef.current) {
+      const nextTime = Math.min(song.duration, baseTimeRef.current + Tone.Transport.seconds)
+      stopTransport()
+      setTime(nextTime)
+      playingRef.current = false
+      setPlaying(false)
+      return
+    }
+    try {
+      await Tone.start()
+      let sampler = samplerRef.current
+      if (!sampler) {
+        setAudioStatus('Salamander音源を読み込み中…')
+        loadAudioRef.current ??= new Promise<Tone.Sampler>((resolve, reject) => {
+          const urls = Object.fromEntries(['A0', 'C1', 'D#1', 'F#1', 'A1', 'C2', 'D#2', 'F#2', 'A2', 'C3', 'D#3', 'F#3', 'A3', 'C4', 'D#4', 'F#4', 'A4', 'C5', 'D#5', 'F#5', 'A5', 'C6', 'D#6', 'F#6', 'A6', 'C7', 'D#7', 'F#7', 'A7', 'C8'].map((note) => [note, `${note}.mp3`]))
+          const instrument = new Tone.Sampler({
+            urls,
+            baseUrl: 'https://tonejs.github.io/audio/salamander/',
+            release: 1,
+            onload: () => resolve(instrument),
+            onerror: reject,
+          }).toDestination()
+          samplerRef.current = instrument
+        })
+        sampler = await loadAudioRef.current
+        setAudioStatus('')
+      }
+      playFrom(time >= song.duration ? 0 : time, sampler)
+    } catch {
+      setAudioStatus('音源を読み込めませんでした。ネット接続を確認してください。')
+      loadAudioRef.current = null
+      samplerRef.current?.dispose()
+      samplerRef.current = null
+    }
+  }
+
+  function seek(seconds: number) {
+    setTime(seconds)
+    if (playingRef.current && samplerRef.current) playFrom(seconds, samplerRef.current)
+  }
+
+  useEffect(() => () => {
+    stopTransport()
+    samplerRef.current?.dispose()
+  }, [])
 
   async function loadFile(file?: File) {
     if (!file) return
     try {
       setError('')
+      setAudioStatus('')
       const nextSong = parseMidi(await file.arrayBuffer(), file.name)
       setSong(nextSong)
       setTime(0)
       setTranspose(0)
+      stopTransport()
+      playingRef.current = false
+      setPlaying(false)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'MIDIファイルを読み込めませんでした。')
     }
@@ -64,15 +156,16 @@ export default function App() {
           <div className="legend"><span className="legend-line" />再生位置</div>
           <div className="legend"><span className="legend-key" />発音中の鍵盤</div>
         </aside>
-        <div className="roll-panel"><PianoRoll song={song} time={time} transpose={displayShift} onSeek={setTime} /></div>
+        <div className="roll-panel"><PianoRoll song={song} time={time} transpose={displayShift} onSeek={seek} /></div>
       </section>
       <footer className="transport">
-        <button className="transport-button" aria-label="再生" disabled>▶</button>
+        <button className="transport-button" aria-label={playing ? '一時停止' : '再生'} onClick={() => void togglePlayback()}>{playing ? 'Ⅱ' : '▶'}</button>
         <span className="time-readout">{formatTime(time)}</span>
-        <input type="range" min="0" max={song.duration} step="0.01" value={time} onChange={(event) => setTime(Number(event.target.value))} aria-label="再生位置" />
+        <input type="range" min="0" max={song.duration} step="0.01" value={time} onChange={(event) => seek(Number(event.target.value))} aria-label="再生位置" />
         <span className="time-readout duration">{formatTime(song.duration)}</span>
       </footer>
+      {audioStatus && <div className="audio-status">{audioStatus}</div>}
     </>}
-    <div className="footer-note">DROP A MIDI FILE TO BEGIN <span>•</span> {song ? 'DISPLAY TRANSPOSE DOES NOT CHANGE AUDIO' : 'YOUR FILE STAYS IN THIS BROWSER'}</div>
+    <div className="footer-note">{song ? <><a href="https://github.com/Tonejs/audio/tree/master/salamander" target="_blank" rel="noreferrer">Salamander Grand Piano · CC BY 3.0</a><span>•</span> DISPLAY TRANSPOSE DOES NOT CHANGE AUDIO</> : 'DROP A MIDI FILE TO BEGIN • YOUR FILE STAYS IN THIS BROWSER'}</div>
   </main>
 }
