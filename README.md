@@ -4,7 +4,7 @@
 
 ![8トラックのMIDIを読み込んだMIDI Viewer](docs/screenshot.png)
 
-*8トラックを読み込んだ状態です。*
+_8トラックを読み込んだ状態です。_
 
 ## 機能
 
@@ -27,12 +27,24 @@ pnpm install
 pnpm dev
 ```
 
+公開サイト: <https://n4mlz.github.io/MIDI-Viewer/>
+
 本番用ビルドとローカルプレビュー:
 
 ```sh
 pnpm build
 pnpm preview
 ```
+
+Lint・フォーマット確認:
+
+```sh
+pnpm check
+pnpm lint
+pnpm format:check
+```
+
+`pnpm format` で Biome による整形を適用できます。GitHub Actions は `main` への push 時にチェックとビルドを行い、GitHub Pages に公開します。Pull request ではチェックとビルドのみを行います。
 
 ## プライバシーと外部通信
 
