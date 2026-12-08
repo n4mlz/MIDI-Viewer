@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { MidiSong } from './midi'
 
-const KEYBOARD_HEIGHT = 58
-const WINDOW_SECONDS = 6
+const KEYBOARD_HEIGHT = 84
+const WINDOW_SECONDS = 4
 const HIT_LINE = 1
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
 const WHITE_STEP = new Map([[0, 0], [2, 1], [4, 2], [5, 3], [7, 4], [9, 5], [11, 6]])
@@ -107,22 +107,32 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
         ctx.globalAlpha = 1
       }
 
-      const activePitches = new Set(notes.filter((note) => note.start <= time && note.end > time).map((note) => note.midi + transpose))
+      const activePitches = new Map<number, string>()
+      for (const note of notes) {
+        if (note.start <= time && note.end > time) activePitches.set(note.midi + transpose, note.color)
+      }
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
         if (pitchIsBlack(pitch)) continue
         const x = (whiteIndex(pitch) - firstWhiteIndex) * whiteWidth
-        const active = activePitches.has(pitch)
-        ctx.fillStyle = active ? '#f7d96b' : '#ecebed'
-        ctx.fillRect(x + 1, keyboardY, Math.max(1, whiteWidth - 2), KEYBOARD_HEIGHT - 1)
-        ctx.fillStyle = active ? '#2a2515' : '#6f7278'
+        const activeColor = activePitches.get(pitch)
+        ctx.fillStyle = activeColor ?? '#ecebed'
+        ctx.shadowColor = activeColor ?? 'transparent'
+        ctx.shadowBlur = activeColor ? 12 : 0
+        ctx.fillRect(x + 0.5, keyboardY, Math.max(1, whiteWidth - 1), KEYBOARD_HEIGHT - 1)
+        ctx.shadowBlur = 0
+        ctx.fillStyle = activeColor ? '#242126' : '#6f7278'
         ctx.font = '10px sans-serif'
         if (pitch % 12 === 0 || pitch === minPitch) ctx.fillText(`C${Math.floor(pitch / 12) - 1}`, x + 3, height - 7)
       }
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
         if (!pitchIsBlack(pitch)) continue
         const x = (pitchPosition(pitch) - firstWhiteIndex) * whiteWidth - blackWidth / 2
-        ctx.fillStyle = activePitches.has(pitch) ? '#f7d96b' : '#202329'
+        const activeColor = activePitches.get(pitch)
+        ctx.fillStyle = activeColor ?? '#202329'
+        ctx.shadowColor = activeColor ?? 'transparent'
+        ctx.shadowBlur = activeColor ? 12 : 0
         ctx.fillRect(x, keyboardY, blackWidth, KEYBOARD_HEIGHT * 0.64)
+        ctx.shadowBlur = 0
       }
     }
     const observer = new ResizeObserver(resize)
@@ -142,6 +152,6 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       event.preventDefault()
       const rect = event.currentTarget.getBoundingClientRect()
       const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? event.deltaY * rect.height : event.deltaY
-      onSeek(Math.max(0, Math.min(song.duration, time - delta * 0.03)))
+      onSeek(Math.max(0, Math.min(song.duration, time - delta * 0.06)))
     }} />
 }
