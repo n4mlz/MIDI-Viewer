@@ -6,8 +6,22 @@ const BASE_WINDOW_SECONDS = 4
 const BASE_SCROLL_SECONDS_PER_PIXEL = 0.06
 const HIT_LINE = 1
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
-const WHITE_STEP = new Map([[0, 0], [2, 1], [4, 2], [5, 3], [7, 4], [9, 5], [11, 6]])
-const BLACK_BOUNDARY = new Map([[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]])
+const WHITE_STEP = new Map([
+  [0, 0],
+  [2, 1],
+  [4, 2],
+  [5, 3],
+  [7, 4],
+  [9, 5],
+  [11, 6],
+])
+const BLACK_BOUNDARY = new Map([
+  [1, 1],
+  [3, 2],
+  [6, 4],
+  [8, 5],
+  [10, 6],
+])
 
 function lowerBound(notes: { start: number }[], time: number) {
   let low = 0
@@ -32,20 +46,29 @@ function upperBound(notes: { start: number }[], time: number) {
 }
 
 function pitchIsBlack(pitch: number) {
-  return BLACK_KEYS.has((pitch % 12 + 12) % 12)
+  return BLACK_KEYS.has(((pitch % 12) + 12) % 12)
 }
 
 function whiteIndex(pitch: number) {
-  return Math.floor(pitch / 12) * 7 + (WHITE_STEP.get((pitch % 12 + 12) % 12) ?? 0)
+  return Math.floor(pitch / 12) * 7 + (WHITE_STEP.get(((pitch % 12) + 12) % 12) ?? 0)
 }
 
 function pitchPosition(pitch: number) {
   const octave = Math.floor(pitch / 12) * 7
-  const pitchClass = (pitch % 12 + 12) % 12
-  return pitchIsBlack(pitch) ? octave + (BLACK_BOUNDARY.get(pitchClass) ?? 0) : octave + (WHITE_STEP.get(pitchClass) ?? 0) + 0.5
+  const pitchClass = ((pitch % 12) + 12) % 12
+  return pitchIsBlack(pitch)
+    ? octave + (BLACK_BOUNDARY.get(pitchClass) ?? 0)
+    : octave + (WHITE_STEP.get(pitchClass) ?? 0) + 0.5
 }
 
-export default function PianoRoll({ song, time, transpose, zoom, scrollSpeed, onSeek }: {
+export default function PianoRoll({
+  song,
+  time,
+  transpose,
+  zoom,
+  scrollSpeed,
+  onSeek,
+}: {
   song: MidiSong
   time: number
   transpose: number
@@ -56,12 +79,25 @@ export default function PianoRoll({ song, time, transpose, zoom, scrollSpeed, on
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const canvasSizeRef = useRef({ width: 0, height: 0 })
   const redrawRef = useRef<() => void>(() => {})
-  const notes = useMemo(() => song.tracks.flatMap((track) => track.notes.map((note) => ({ ...note, color: track.color }))).sort((a, b) => a.start - b.start || a.end - b.end), [song])
-  const { minNote, maxNote, maxDuration } = useMemo(() => notes.reduce((range, note) => ({
-    minNote: Math.min(range.minNote, note.midi),
-    maxNote: Math.max(range.maxNote, note.midi),
-    maxDuration: Math.max(range.maxDuration, note.end - note.start),
-  }), { minNote: 127, maxNote: 0, maxDuration: 0 }), [notes])
+  const notes = useMemo(
+    () =>
+      song.tracks
+        .flatMap((track) => track.notes.map((note) => ({ ...note, color: track.color })))
+        .sort((a, b) => a.start - b.start || a.end - b.end),
+    [song],
+  )
+  const { minNote, maxNote, maxDuration } = useMemo(
+    () =>
+      notes.reduce(
+        (range, note) => ({
+          minNote: Math.min(range.minNote, note.midi),
+          maxNote: Math.max(range.maxNote, note.midi),
+          maxDuration: Math.max(range.maxDuration, note.end - note.start),
+        }),
+        { minNote: 127, maxNote: 0, maxDuration: 0 },
+      ),
+    [notes],
+  )
   const windowSeconds = BASE_WINDOW_SECONDS / zoom
   const secondsPerPixel = BASE_SCROLL_SECONDS_PER_PIXEL * scrollSpeed
   const visibleNotes = useMemo(() => {
@@ -165,7 +201,8 @@ export default function PianoRoll({ song, time, transpose, zoom, scrollSpeed, on
 
       const activePitches = new Map<number, string>()
       for (const note of visibleNotes) {
-        if (note.start <= time && note.end > time) activePitches.set(note.midi + transpose, note.color)
+        if (note.start <= time && note.end > time)
+          activePitches.set(note.midi + transpose, note.color)
       }
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
         if (pitchIsBlack(pitch)) continue
@@ -178,7 +215,8 @@ export default function PianoRoll({ song, time, transpose, zoom, scrollSpeed, on
         ctx.shadowBlur = 0
         ctx.fillStyle = activeColor ? '#242126' : '#6f7278'
         ctx.font = '10px sans-serif'
-        if (pitch % 12 === 0 || pitch === minPitch) ctx.fillText(`C${Math.floor(pitch / 12) - 1}`, x + 3, height - 7)
+        if (pitch % 12 === 0 || pitch === minPitch)
+          ctx.fillText(`C${Math.floor(pitch / 12) - 1}`, x + 3, height - 7)
       }
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
         if (!pitchIsBlack(pitch)) continue
@@ -193,19 +231,39 @@ export default function PianoRoll({ song, time, transpose, zoom, scrollSpeed, on
     }
     redrawRef.current = draw
     draw()
-  }, [time, transpose, minPitch, maxPitch, firstWhiteIndex, whiteKeyCount, visibleNotes, windowSeconds])
+  }, [
+    time,
+    transpose,
+    minPitch,
+    maxPitch,
+    firstWhiteIndex,
+    whiteKeyCount,
+    visibleNotes,
+    windowSeconds,
+  ])
 
-  return <canvas ref={canvasRef} className="piano-roll" aria-label="鍵盤に向かって落下するMIDIピアノロール"
-    onClick={(event) => {
-      const rect = event.currentTarget.getBoundingClientRect()
-      const fraction = (event.clientY - rect.top) / (rect.height - KEYBOARD_HEIGHT)
-      if (fraction >= 1) return
-      onSeek(Math.max(0, Math.min(song.duration, time + (HIT_LINE - fraction) * windowSeconds)))
-    }}
-    onWheel={(event) => {
-      event.preventDefault()
-      const rect = event.currentTarget.getBoundingClientRect()
-      const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? event.deltaY * rect.height : event.deltaY
-      onSeek(Math.max(0, Math.min(song.duration, time - delta * secondsPerPixel)))
-    }} />
+  return (
+    <canvas
+      ref={canvasRef}
+      className="piano-roll"
+      aria-label="鍵盤に向かって落下するMIDIピアノロール"
+      onClick={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        const fraction = (event.clientY - rect.top) / (rect.height - KEYBOARD_HEIGHT)
+        if (fraction >= 1) return
+        onSeek(Math.max(0, Math.min(song.duration, time + (HIT_LINE - fraction) * windowSeconds)))
+      }}
+      onWheel={(event) => {
+        event.preventDefault()
+        const rect = event.currentTarget.getBoundingClientRect()
+        const delta =
+          event.deltaMode === WheelEvent.DOM_DELTA_LINE
+            ? event.deltaY * 16
+            : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+              ? event.deltaY * rect.height
+              : event.deltaY
+        onSeek(Math.max(0, Math.min(song.duration, time - delta * secondsPerPixel)))
+      }}
+    />
+  )
 }
