@@ -142,6 +142,6 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       event.preventDefault()
       const rect = event.currentTarget.getBoundingClientRect()
       const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? event.deltaY * rect.height : event.deltaY
-      onSeek(Math.max(0, Math.min(song.duration, time + delta * 0.03)))
+      onSeek(Math.max(0, Math.min(song.duration, time - delta * 0.03)))
     }} />
 }

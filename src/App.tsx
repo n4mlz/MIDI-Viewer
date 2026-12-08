@@ -142,7 +142,14 @@ export default function App() {
   }}>
     <header className="topbar">
       <div className="brand-mark">M</div>
-      <div><h1>MIDI Viewer</h1><p>Listen closer. See the harmony.</p></div>
+      <div className="brand-copy"><h1>MIDI Viewer</h1><p>Listen closer. See the harmony.</p></div>
+      {song && <>
+        <div className="song-summary">
+          <h2 title={song.name}>{song.name}</h2>
+          <p>{song.tracks.length} tracks <i /> {song.bpm.toFixed(0)} BPM <i /> {song.numerator}/{song.denominator}</p>
+        </div>
+        <div className="key-card"><span>KEY</span><strong>{song.detectedKey.label}</strong></div>
+      </>}
       <button className="load-button" onClick={() => inputRef.current?.click()}>＋ MIDIを開く</button>
       <input ref={inputRef} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden onChange={(event) => void loadFile(event.target.files?.[0])} />
     </header>
@@ -151,11 +158,6 @@ export default function App() {
     {!song ? <button className="drop-zone" onClick={() => inputRef.current?.click()}>
       <span className="upload-icon">↥</span><strong>MIDIファイルをドロップ</strong><span>またはクリックして選択</span><small>.mid / .midi</small>
     </button> : <>
-      <section className="song-heading">
-        <div><div className="eyebrow">NOW VIEWING</div><h2>{song.name}</h2><p>{song.tracks.length} tracks <i /> {song.bpm.toFixed(0)} BPM <i /> {song.numerator}/{song.denominator}</p></div>
-        <div className="key-card"><span>推定キー</span><strong>{song.detectedKey.label}</strong><small>自動判定</small></div>
-      </section>
-
       <section className="workspace">
         <aside className="sidebar">
           <div className="panel-title">TRACKS <span>{song.tracks.length}</span></div>
