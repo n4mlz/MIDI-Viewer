@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { MidiSong } from './midi'
 
 const KEYBOARD_HEIGHT = 58
-const WINDOW_SECONDS = 10
+const WINDOW_SECONDS = 6
 const HIT_LINE = 1
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
 const WHITE_STEP = new Map([[0, 0], [2, 1], [4, 2], [5, 3], [7, 4], [9, 5], [11, 6]])
@@ -29,7 +29,7 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
   onSeek: (seconds: number) => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const notes = useMemo(() => song.tracks.flatMap((track) => track.notes.map((note) => ({ ...note, color: track.color }))), [song])
+  const notes = useMemo(() => song.tracks.flatMap((track) => track.notes.map((note) => ({ ...note, color: track.color }))).sort((a, b) => a.start - b.start || a.end - b.end), [song])
   let minPitch = Math.max(0, Math.min(...notes.map((note) => note.midi)) - 12)
   let maxPitch = Math.min(127, Math.max(...notes.map((note) => note.midi)) + 12)
   while (pitchIsBlack(minPitch)) minPitch++
@@ -142,6 +142,6 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       event.preventDefault()
       const rect = event.currentTarget.getBoundingClientRect()
       const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? event.deltaY * rect.height : event.deltaY
-      onSeek(Math.max(0, Math.min(song.duration, time + delta * 0.01)))
+      onSeek(Math.max(0, Math.min(song.duration, time + delta * 0.03)))
     }} />
 }
