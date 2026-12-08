@@ -177,6 +177,7 @@ export default function App() {
         <span className="time-readout">{formatTime(time)}</span>
         <input type="range" min="0" max={song.duration} step="0.01" value={time} onChange={(event) => seek(Number(event.target.value))} aria-label="再生位置" />
         <span className="time-readout duration">{formatTime(song.duration)}</span>
+        <span className="seek-hint">ホイール上下でシーク</span>
         <span className="shortcut-hint">SPACE <span>再生 / 一時停止</span></span>
       </footer>
       {audioStatus && <div className="audio-status">{audioStatus}</div>}

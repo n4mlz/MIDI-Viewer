@@ -3,7 +3,7 @@ import type { MidiSong } from './midi'
 
 const KEYBOARD_HEIGHT = 58
 const WINDOW_SECONDS = 10
-const HIT_LINE = 0.98
+const HIT_LINE = 1
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
 const WHITE_STEP = new Map([[0, 0], [2, 1], [4, 2], [5, 3], [7, 4], [9, 5], [11, 6]])
 const BLACK_BOUNDARY = new Map([[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]])
@@ -91,7 +91,7 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       }
 
       for (const note of notes) {
-        const y = ((time + WINDOW_SECONDS * HIT_LINE - note.start) / WINDOW_SECONDS) * rollHeight
+        const y = ((time + WINDOW_SECONDS * HIT_LINE - note.end) / WINDOW_SECONDS) * rollHeight
         const noteHeight = Math.max(3, ((note.end - note.start) / WINDOW_SECONDS) * rollHeight)
         if (y + noteHeight < 0 || y > rollHeight) continue
         const pitch = note.midi + transpose
@@ -131,10 +131,17 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
     return () => observer.disconnect()
   }, [song, time, transpose, minPitch, maxPitch, firstWhiteIndex, whiteKeyCount, notes])
 
-  return <canvas ref={canvasRef} className="piano-roll" aria-label="鍵盤に向かって落下するMIDIピアノロール" onClick={(event) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    const fraction = (event.clientY - rect.top) / (rect.height - KEYBOARD_HEIGHT)
-    if (fraction >= 1) return
-    onSeek(Math.max(0, Math.min(song.duration, time + (HIT_LINE - fraction) * WINDOW_SECONDS)))
-  }} />
+  return <canvas ref={canvasRef} className="piano-roll" aria-label="鍵盤に向かって落下するMIDIピアノロール"
+    onClick={(event) => {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const fraction = (event.clientY - rect.top) / (rect.height - KEYBOARD_HEIGHT)
+      if (fraction >= 1) return
+      onSeek(Math.max(0, Math.min(song.duration, time + (HIT_LINE - fraction) * WINDOW_SECONDS)))
+    }}
+    onWheel={(event) => {
+      event.preventDefault()
+      const rect = event.currentTarget.getBoundingClientRect()
+      const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? event.deltaY * rect.height : event.deltaY
+      onSeek(Math.max(0, Math.min(song.duration, time + delta * 0.01)))
+    }} />
 }
