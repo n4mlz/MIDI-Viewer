@@ -72,7 +72,7 @@ export default function App() {
       if (!sampler) {
         setAudioStatus('Salamander音源を読み込み中…')
         loadAudioRef.current ??= new Promise<Tone.Sampler>((resolve, reject) => {
-          const urls = Object.fromEntries(['A0', 'C1', 'D#1', 'F#1', 'A1', 'C2', 'D#2', 'F#2', 'A2', 'C3', 'D#3', 'F#3', 'A3', 'C4', 'D#4', 'F#4', 'A4', 'C5', 'D#5', 'F#5', 'A5', 'C6', 'D#6', 'F#6', 'A6', 'C7', 'D#7', 'F#7', 'A7', 'C8'].map((note) => [note, `${note}.mp3`]))
+          const urls = Object.fromEntries(['A0', 'C1', 'D#1', 'F#1', 'A1', 'C2', 'D#2', 'F#2', 'A2', 'C3', 'D#3', 'F#3', 'A3', 'C4', 'D#4', 'F#4', 'A4', 'C5', 'D#5', 'F#5', 'A5', 'C6', 'D#6', 'F#6', 'A6', 'C7', 'D#7', 'F#7', 'A7', 'C8'].map((note) => [note, `${note.replace('#', 's')}.mp3`]))
           const instrument = new Tone.Sampler({
             urls,
             baseUrl: 'https://tonejs.github.io/audio/salamander/',
