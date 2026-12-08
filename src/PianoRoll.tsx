@@ -5,6 +5,22 @@ const KEYBOARD_HEIGHT = 58
 const WINDOW_SECONDS = 10
 const HIT_LINE = 0.98
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
+const WHITE_STEP = new Map([[0, 0], [2, 1], [4, 2], [5, 3], [7, 4], [9, 5], [11, 6]])
+const BLACK_BOUNDARY = new Map([[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]])
+
+function pitchIsBlack(pitch: number) {
+  return BLACK_KEYS.has((pitch % 12 + 12) % 12)
+}
+
+function whiteIndex(pitch: number) {
+  return Math.floor(pitch / 12) * 7 + (WHITE_STEP.get((pitch % 12 + 12) % 12) ?? 0)
+}
+
+function pitchPosition(pitch: number) {
+  const octave = Math.floor(pitch / 12) * 7
+  const pitchClass = (pitch % 12 + 12) % 12
+  return pitchIsBlack(pitch) ? octave + (BLACK_BOUNDARY.get(pitchClass) ?? 0) : octave + (WHITE_STEP.get(pitchClass) ?? 0) + 0.5
+}
 
 export default function PianoRoll({ song, time, transpose, onSeek }: {
   song: MidiSong
@@ -14,9 +30,12 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const notes = useMemo(() => song.tracks.flatMap((track) => track.notes.map((note) => ({ ...note, color: track.color }))), [song])
-  const minPitch = Math.max(0, Math.min(...notes.map((note) => note.midi + transpose)) - 2)
-  const maxPitch = Math.min(127, Math.max(...notes.map((note) => note.midi + transpose)) + 2)
-  const pitchCount = maxPitch - minPitch + 1
+  let minPitch = Math.max(0, Math.min(...notes.map((note) => note.midi)) - 12)
+  let maxPitch = Math.min(127, Math.max(...notes.map((note) => note.midi)) + 12)
+  while (pitchIsBlack(minPitch)) minPitch++
+  while (pitchIsBlack(maxPitch)) maxPitch--
+  const firstWhiteIndex = whiteIndex(minPitch)
+  const whiteKeyCount = whiteIndex(maxPitch) - firstWhiteIndex + 1
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -34,8 +53,8 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
     const draw = (width: number, height: number) => {
       const rollHeight = height - KEYBOARD_HEIGHT
       const keyboardY = rollHeight
-      const rollWidth = width
-      const keyWidth = rollWidth / pitchCount
+      const whiteWidth = width / whiteKeyCount
+      const blackWidth = whiteWidth * 0.58
       ctx.clearRect(0, 0, width, height)
       ctx.fillStyle = '#15171b'
       ctx.fillRect(0, 0, width, height)
@@ -43,15 +62,21 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       ctx.fillRect(0, 0, width, rollHeight)
 
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
-        const x = (pitch - minPitch) * keyWidth
-        const black = BLACK_KEYS.has((pitch % 12 + 12) % 12)
-        ctx.fillStyle = black ? '#101216' : '#24272c'
-        ctx.fillRect(x, 0, keyWidth - 1, height)
+        if (pitchIsBlack(pitch)) continue
+        const x = (whiteIndex(pitch) - firstWhiteIndex) * whiteWidth
+        ctx.fillStyle = '#24272c'
+        ctx.fillRect(x, 0, whiteWidth - 1, rollHeight)
         if (pitch % 12 === 0) {
           ctx.fillStyle = '#7f858d'
           ctx.font = '10px sans-serif'
           ctx.fillText(`C${Math.floor(pitch / 12) - 1}`, x + 2, rollHeight - 5)
         }
+      }
+      for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
+        if (!pitchIsBlack(pitch)) continue
+        const x = (pitchPosition(pitch) - firstWhiteIndex) * whiteWidth - blackWidth / 2
+        ctx.fillStyle = '#191b20'
+        ctx.fillRect(x, 0, blackWidth, rollHeight)
       }
 
       const firstSecond = Math.floor(time)
@@ -71,39 +96,40 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
         if (y + noteHeight < 0 || y > rollHeight) continue
         const pitch = note.midi + transpose
         if (pitch < minPitch || pitch > maxPitch) continue
-        const x = (pitch - minPitch) * keyWidth + 1
+        const noteWidth = pitchIsBlack(pitch) ? blackWidth : whiteWidth * 0.9
+        const x = (pitchPosition(pitch) - firstWhiteIndex) * whiteWidth - noteWidth / 2
         const active = note.start <= time && note.end > time
         ctx.globalAlpha = active ? 1 : 0.88
         ctx.fillStyle = note.color
         ctx.beginPath()
-        ctx.roundRect(x, y + 1, Math.max(2, keyWidth - 3), Math.max(3, noteHeight - 2), 3)
+        ctx.roundRect(x + 1, y + 1, Math.max(2, noteWidth - 2), Math.max(3, noteHeight - 2), 3)
         ctx.fill()
         ctx.globalAlpha = 1
       }
 
       const activePitches = new Set(notes.filter((note) => note.start <= time && note.end > time).map((note) => note.midi + transpose))
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
-        if (BLACK_KEYS.has((pitch % 12 + 12) % 12)) continue
-        const x = (pitch - minPitch) * keyWidth
+        if (pitchIsBlack(pitch)) continue
+        const x = (whiteIndex(pitch) - firstWhiteIndex) * whiteWidth
         const active = activePitches.has(pitch)
         ctx.fillStyle = active ? '#f7d96b' : '#ecebed'
-        ctx.fillRect(x + 1, keyboardY, Math.max(1, keyWidth - 2), KEYBOARD_HEIGHT - 1)
+        ctx.fillRect(x + 1, keyboardY, Math.max(1, whiteWidth - 2), KEYBOARD_HEIGHT - 1)
         ctx.fillStyle = active ? '#2a2515' : '#6f7278'
         ctx.font = '10px sans-serif'
         if (pitch % 12 === 0 || pitch === minPitch) ctx.fillText(`C${Math.floor(pitch / 12) - 1}`, x + 3, height - 7)
       }
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
-        if (!BLACK_KEYS.has((pitch % 12 + 12) % 12)) continue
-        const x = (pitch - minPitch) * keyWidth
+        if (!pitchIsBlack(pitch)) continue
+        const x = (pitchPosition(pitch) - firstWhiteIndex) * whiteWidth - blackWidth / 2
         ctx.fillStyle = activePitches.has(pitch) ? '#f7d96b' : '#202329'
-        ctx.fillRect(x + keyWidth * 0.55, keyboardY, Math.max(2, keyWidth * 0.42), KEYBOARD_HEIGHT * 0.64)
+        ctx.fillRect(x, keyboardY, blackWidth, KEYBOARD_HEIGHT * 0.64)
       }
     }
     const observer = new ResizeObserver(resize)
     observer.observe(canvas)
     resize()
     return () => observer.disconnect()
-  }, [song, time, transpose, minPitch, maxPitch, pitchCount, notes])
+  }, [song, time, transpose, minPitch, maxPitch, firstWhiteIndex, whiteKeyCount, notes])
 
   return <canvas ref={canvasRef} className="piano-roll" aria-label="鍵盤に向かって落下するMIDIピアノロール" onClick={(event) => {
     const rect = event.currentTarget.getBoundingClientRect()
