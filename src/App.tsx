@@ -14,6 +14,8 @@ export default function App() {
   const [time, setTime] = useState(0)
   const [transpose, setTranspose] = useState(0)
   const [autoToC, setAutoToC] = useState(true)
+  const [rollZoom, setRollZoom] = useState(1.5)
+  const [scrollSpeed, setScrollSpeed] = useState(1.5)
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
   const [audioStatus, setAudioStatus] = useState('')
@@ -179,6 +181,8 @@ export default function App() {
           <ul className="track-list">{song.tracks.map((track, index) => <li key={`${track.name}-${index}`}><span className="track-dot" style={{ background: track.color }} /><span className="track-name">{track.name}</span><small>{track.notes.length}</small></li>)}</ul>
           <div className="sidebar-rule" />
           <div className="panel-title">DISPLAY</div>
+          <label className="scale-control"><span><span>縦方向の表示倍率</span><output>{rollZoom.toFixed(1)}×</output></span><input type="range" min="0.75" max="2.5" step="0.25" value={rollZoom} onChange={(event) => setRollZoom(Number(event.target.value))} /></label>
+          <label className="scale-control"><span><span>シーク速度</span><output>{scrollSpeed.toFixed(1)}×</output></span><input type="range" min="0.5" max="2.5" step="0.25" value={scrollSpeed} onChange={(event) => setScrollSpeed(Number(event.target.value))} /></label>
           <label className="auto-toggle"><span>C majorに自動移調</span><input type="checkbox" checked={autoToC} onChange={(event) => setAutoToC(event.target.checked)} /><span className="toggle" /></label>
           <div className="transpose-box"><div><span>表示移調</span><b>{displayShift > 0 ? '+' : ''}{displayShift} st</b></div><div className="stepper"><button aria-label="半音下げる" onClick={() => setTranspose((value) => value - 1)}>−</button><button aria-label="半音上げる" onClick={() => setTranspose((value) => value + 1)}>＋</button></div></div>
           <div className="transpose-detail"><span>検出キー → C</span><b>{signedSemitones(-song.detectedKey.tonic) > 0 ? '+' : ''}{signedSemitones(-song.detectedKey.tonic)} st</b></div>
@@ -187,7 +191,7 @@ export default function App() {
           <div className="panel-title">LEGEND</div>
           <div className="legend"><span className="legend-key" />鍵盤に当たると発音</div>
         </aside>
-        <div className="roll-panel"><PianoRoll song={song} time={time} transpose={displayShift} onSeek={seek} /></div>
+        <div className="roll-panel"><PianoRoll song={song} time={time} transpose={displayShift} zoom={rollZoom} scrollSpeed={scrollSpeed} onSeek={seek} /></div>
       </section>
       <footer className="transport">
         <button className="transport-button" aria-label={playing ? '一時停止' : '再生'} onClick={() => void togglePlayback()}>{playing ? 'Ⅱ' : '▶'}</button>
