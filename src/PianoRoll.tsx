@@ -3,7 +3,7 @@ import type { MidiSong } from './midi'
 
 const KEYBOARD_HEIGHT = 58
 const WINDOW_SECONDS = 10
-const PLAY_LINE = 0.78
+const HIT_LINE = 0.98
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
 
 export default function PianoRoll({ song, time, transpose, onSeek }: {
@@ -36,7 +36,6 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       const keyboardY = rollHeight
       const rollWidth = width
       const keyWidth = rollWidth / pitchCount
-      const viewStart = time - WINDOW_SECONDS * PLAY_LINE
       ctx.clearRect(0, 0, width, height)
       ctx.fillStyle = '#15171b'
       ctx.fillRect(0, 0, width, height)
@@ -55,9 +54,9 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
         }
       }
 
-      const firstSecond = Math.floor(viewStart)
-      for (let sec = firstSecond; sec < viewStart + WINDOW_SECONDS + 1; sec++) {
-        const y = ((sec - viewStart) / WINDOW_SECONDS) * rollHeight
+      const firstSecond = Math.floor(time)
+      for (let sec = firstSecond; sec < time + WINDOW_SECONDS + 1; sec++) {
+        const y = ((time + WINDOW_SECONDS * HIT_LINE - sec) / WINDOW_SECONDS) * rollHeight
         ctx.strokeStyle = sec % 4 === 0 ? '#454a52' : '#30343a'
         ctx.lineWidth = sec % 4 === 0 ? 1.2 : 0.7
         ctx.beginPath()
@@ -67,7 +66,7 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
       }
 
       for (const note of notes) {
-        const y = ((note.start - viewStart) / WINDOW_SECONDS) * rollHeight
+        const y = ((time + WINDOW_SECONDS * HIT_LINE - note.start) / WINDOW_SECONDS) * rollHeight
         const noteHeight = Math.max(3, ((note.end - note.start) / WINDOW_SECONDS) * rollHeight)
         if (y + noteHeight < 0 || y > rollHeight) continue
         const pitch = note.midi + transpose
@@ -81,14 +80,6 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
         ctx.fill()
         ctx.globalAlpha = 1
       }
-
-      const playY = rollHeight * PLAY_LINE
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 1.5
-      ctx.beginPath()
-      ctx.moveTo(0, playY)
-      ctx.lineTo(width, playY)
-      ctx.stroke()
 
       const activePitches = new Set(notes.filter((note) => note.start <= time && note.end > time).map((note) => note.midi + transpose))
       for (let pitch = minPitch; pitch <= maxPitch; pitch++) {
@@ -114,9 +105,10 @@ export default function PianoRoll({ song, time, transpose, onSeek }: {
     return () => observer.disconnect()
   }, [song, time, transpose, minPitch, maxPitch, pitchCount, notes])
 
-  return <canvas ref={canvasRef} className="piano-roll" aria-label="MIDIピアノロール" onClick={(event) => {
+  return <canvas ref={canvasRef} className="piano-roll" aria-label="鍵盤に向かって落下するMIDIピアノロール" onClick={(event) => {
     const rect = event.currentTarget.getBoundingClientRect()
-    const fraction = Math.max(0, Math.min(1, (event.clientY - rect.top) / (rect.height - KEYBOARD_HEIGHT)))
-    onSeek(Math.max(0, Math.min(song.duration, time - WINDOW_SECONDS * PLAY_LINE + fraction * WINDOW_SECONDS)))
+    const fraction = (event.clientY - rect.top) / (rect.height - KEYBOARD_HEIGHT)
+    if (fraction >= 1) return
+    onSeek(Math.max(0, Math.min(song.duration, time + (HIT_LINE - fraction) * WINDOW_SECONDS)))
   }} />
 }

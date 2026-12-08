@@ -20,6 +20,7 @@ export default function App() {
   const samplerRef = useRef<Tone.Sampler | null>(null)
   const loadAudioRef = useRef<Promise<Tone.Sampler> | null>(null)
   const playingRef = useRef(false)
+  const togglePlaybackRef = useRef<() => void>(() => {})
   const baseTimeRef = useRef(0)
   const timerRef = useRef<number | undefined>(undefined)
   const displayShift = transpose + (autoToC ? signedSemitones(-((song?.detectedKey.tonic ?? 0))) : 0)
@@ -94,6 +95,20 @@ export default function App() {
     }
   }
 
+  togglePlaybackRef.current = () => { void togglePlayback() }
+
+  useEffect(() => {
+    const handleSpace = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat) return
+      const target = event.target as HTMLElement
+      if (target.isContentEditable || target.closest('input, textarea, select, button, [role="button"]')) return
+      event.preventDefault()
+      togglePlaybackRef.current()
+    }
+    window.addEventListener('keydown', handleSpace)
+    return () => window.removeEventListener('keydown', handleSpace)
+  }, [])
+
   function seek(seconds: number) {
     setTime(seconds)
     if (playingRef.current && samplerRef.current) playFrom(seconds, samplerRef.current)
@@ -153,8 +168,7 @@ export default function App() {
           <p className="display-note">表示だけの移調です。再生音は変わりません。</p>
           <div className="sidebar-rule" />
           <div className="panel-title">LEGEND</div>
-          <div className="legend"><span className="legend-line" />再生位置</div>
-          <div className="legend"><span className="legend-key" />発音中の鍵盤</div>
+          <div className="legend"><span className="legend-key" />鍵盤に当たると発音</div>
         </aside>
         <div className="roll-panel"><PianoRoll song={song} time={time} transpose={displayShift} onSeek={seek} /></div>
       </section>
@@ -163,6 +177,7 @@ export default function App() {
         <span className="time-readout">{formatTime(time)}</span>
         <input type="range" min="0" max={song.duration} step="0.01" value={time} onChange={(event) => seek(Number(event.target.value))} aria-label="再生位置" />
         <span className="time-readout duration">{formatTime(song.duration)}</span>
+        <span className="shortcut-hint">SPACE <span>再生 / 一時停止</span></span>
       </footer>
       {audioStatus && <div className="audio-status">{audioStatus}</div>}
     </>}
